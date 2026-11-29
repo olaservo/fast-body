@@ -28,11 +28,11 @@ dependencies = [
   # which takes the newest release a floor allows and never reads uv.lock.
   # Upgrading is: bump here, `uv lock`, tests, deploy.
   # On the fork because of huggingface_hub. The branch is feat/mcp-events-push-hub1:
-  # upstream main after 0.10.70, which has MCP Events with poll and push delivery, plus
+  # upstream 0.10.72, which has MCP Events with poll and push delivery, plus
   # one commit that lets huggingface_hub stay on 1.x. fast-agent pins 2.x exactly from
   # 0.10.47 on and reachy-mini requires <2.0.0, so upstream cannot install
   # beside it.
-  "fast-agent-mcp @ git+https://github.com/olaservo/fast-agent@a4d675de4e8139f73187c1895aa32fb9ea17a6b3",
+  "fast-agent-mcp @ git+https://github.com/olaservo/fast-agent@b6670a11aa7f948229d93717c28196d70240fb60",
   # fast-agent 0.10.x needs a fastmcp-slim 4.0 pre-release. uv only allows a
   # pre-release when a *direct* dependency asks for one, and the daemon installs
   # apps with a plain `uv pip install`, which ignores [tool.uv]. Declaring it here
