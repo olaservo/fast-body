@@ -262,6 +262,15 @@ class FastBodyCore:
             speaking_weight=self.config.head_tracking_speaking_weight,
         )
 
+    def _daemon_url(self) -> str:
+        """The daemon the robot connection uses, for the page's audio device methods."""
+        client = getattr(self.robot, "client", None)
+        host = getattr(client, "host", None)
+        if not isinstance(host, str) or not host or host == "localhost":
+            host = "127.0.0.1"  # localhost can resolve to ::1 first
+        port = getattr(client, "port", 8000)
+        return f"http://{host}:{port if isinstance(port, int) else 8000}"
+
     def _start_web_chat(self) -> Any:
         """Start the companion page, or None if it's off or won't bind."""
         if not self.config.enable_web_chat:
@@ -275,6 +284,7 @@ class FastBodyCore:
                 host=self.config.web_chat_host,
                 port=self.config.web_chat_port,
                 token=self.config.web_chat_token,
+                daemon_url=self._daemon_url(),
             )
             self.web.start()
             return self.web_hub

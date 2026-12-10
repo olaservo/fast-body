@@ -215,12 +215,14 @@ Methods:
 | `voices.list`, `voices.current`, `voices.apply` | `voice` | `apply` pins the voice and returns `restart_required` |
 | `servers.list`, `.save`, `.toggle`, `.delete` | as the settings page | MCP servers, attached live when the brain is up |
 | `memory.list`, `memory.forget` | `name` or `all` | |
+| `audio.outputs`, `audio.inputs` | | `available`; with the audio fork of the daemon also `devices` (`name`, `aec`), `selected` and `connected` |
+| `audio.select_output`, `audio.select_input`, `audio.clear_output`, `audio.clear_input` | `device_name` to select, optional `restart_app: true` | `selected` and `restart_required`. When false, the daemon handles the restart. |
 | `choices.answer` | `id`, `option`, `elaboration?` | answers a question a server asked |
 | `widgets.resource`, `widgets.call` | `server`, `uri` / `server`, `name`, `arguments` | an MCP App's HTML, and its own tool calls |
 
 Notifications: `conversation.transcript` (`role` is `user` or `assistant`), `conversation.turn` (`listening`, `thinking`, `speaking`, `ready`), `conversation.activity` (a tool step, with the label the card allows), `conversation.history_cleared`, `widgets.call` and `widgets.result`, `choices.ask` and `choices.answered`, `listen.state`. Each carries a `seq`, so a client that fetched `conversation.history` can drop the notifications it already covered. A refused request has a stable string in `error.data.reason`, such as `invalid_params`, `not_found` or `not_running`.
 
-Personality and voice are read when the conversation starts, so the `apply` methods save the setting for the next start. The daemon handles the `apps.*` namespace itself (start, stop, status) and never forwards it, so fast-body has no methods there.
+Personality and voice are read when the conversation starts, so the `apply` methods save the setting for the next start. The audio device methods forward to the daemon's `/api/audio-devices` routes, which only the audio fork of `reachy_mini` has. fast-body opens its audio when it starts, so it plays through a newly selected speaker after a restart. The daemon handles the `apps.*` namespace itself (start, stop, status) and never forwards it, so fast-body has no methods there.
 
 Access follows the page's password. The daemon's relay connects from the robot itself with no token and no `Origin` header, and is let in because the daemon has already authenticated the remote end. Any other client needs the password as `?token=` or the page's cookie, and a browser must come from the page's own origin.
 

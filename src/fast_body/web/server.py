@@ -87,8 +87,18 @@ def _lan_address() -> str:
 class WebChatServer:
     """Serves the pages and the `/rpc` socket."""
 
-    def __init__(self, hub: WebChatHub, *, host: str, port: int, token: str | None = None) -> None:
+    def __init__(
+        self,
+        hub: WebChatHub,
+        *,
+        host: str,
+        port: int,
+        token: str | None = None,
+        daemon_url: str = "http://127.0.0.1:8000",
+    ) -> None:
         self.hub = hub
+        # The daemon's HTTP API, for the audio device methods.
+        self.daemon_url = daemon_url.rstrip("/")
         self.host = host
         self.port = port
         # None means open — see the README for why that's the default. Set, the

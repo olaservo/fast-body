@@ -29,7 +29,7 @@ from starlette.websockets import WebSocket
 
 from fast_body import mcp_servers
 from fast_body.config import Config
-from fast_body.web import app_routes, settings_routes
+from fast_body.web import app_routes, audio_routes, settings_routes
 from fast_body.web.access import MAX_MESSAGE_CHARS, RequestError, origin_ok, token_ok
 
 if TYPE_CHECKING:
@@ -219,4 +219,5 @@ def build(server: WebChatServer) -> JsonRpcServer:
     expose(rpc, "memory.forget", server.memory_forget)
     settings_routes.register(rpc, server)
     app_routes.register(rpc, server)
+    audio_routes.register(rpc, server)
     return rpc
