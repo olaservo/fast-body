@@ -70,6 +70,8 @@ The robot's daemon installs apps from Hugging Face Spaces, so a deploy is a Spac
 
 Later versions go out with `POST /api/apps/update/fast_body`, or the dashboard's update button.
 
+A Space holding the repo as is puts fast-body and all its dependencies in the daemon's shared app environment. fast-agent pins OpenAI exactly, so another app with a different pin breaks it, or it breaks that app. To give fast-body its own environment, build the app as a wheel into `src/fast_body/_env/` and replace the Space's `dependencies` with `["uv>=0.9"]`. The daemon then installs only the launcher, and `src/fast_body/launch.py` installs the wheel into `~/.fast-body/venv` on the first start after each update.
+
 ## Configure
 
 **Brain**: `src/fast_body/fast-agent.config.yaml`, which ships inside the package:

@@ -61,8 +61,9 @@ fast-body = "fast_body.main:main"
 [project.entry-points."reachy_mini_apps"]
 # Must match both the package dir and the HF Space name: the daemon looks for
 # site-packages/<entry-point-name>/main.py to find custom_app_url, and resolves
-# an installed Space by the entry point named like the Space.
-fast_body = "fast_body.app:FastBodyApp"
+# an installed Space by the entry point named like the Space. The daemon runs
+# `python -m fast_body.launch`, which moves the app into its own environment.
+fast_body = "fast_body.launch:FastBodyApp"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -76,6 +77,7 @@ fast_body = [
   "static/*.html",
   "fast-agent.config.yaml",
   "personalities/*.md",
+  "_env/*.whl",  # a Space build only, see launch.py
 ]
 
 [tool.ruff]
