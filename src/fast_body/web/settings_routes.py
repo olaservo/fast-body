@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from starlette.routing import Route
 
-from fast_body import mcp_servers, personality_store, skills
+from fast_body import mcp_servers, personality_store
 from fast_body.config import AVAILABLE_TTS_VOICES, Config, persist_env
 from fast_body.personality import list_personalities
 from fast_body.web.access import RequestError
@@ -66,13 +66,6 @@ async def _apply_live(server: WebChatServer, name: str, enabled: bool) -> str:
                 timeout=mcp_servers.ATTACH_TIMEOUT_S + 5.0,
             )
             if ok:
-                # A server may serve skills as well as tools; pull them in
-                # the way startup does, so the page doesn't need a restart.
-                try:
-                    synced = await server._on_brain(skills.sync_from_servers(server._brain), timeout=60.0)
-                except TimeoutError:
-                    synced = "still syncing"
-                message = f"{message}; skills: {synced}"
                 if server._after_attach is not None:
                     await server._on_brain(server._after_attach(), timeout=30.0)
         else:

@@ -518,14 +518,11 @@ async def test_the_first_turn_waits_for_a_server_the_card_names(store, monkeypat
     async def resume(brain, config):
         return SimpleNamespace(status="fresh", resumed=False)
 
-    async def sync(brain):
-        return "no server offers skills"
-
     monkeypatch.setattr(mcp_servers, "warm_up", fake_warm)
     monkeypatch.setattr(mcp_servers, "RETRY_DELAYS_S", ())
     monkeypatch.setattr(memory, "resume_recent", resume)
     monkeypatch.setattr(memory, "apply_context_budget", lambda brain, config: "ok")
-    monkeypatch.setattr(skills, "sync_from_servers", sync)
+    monkeypatch.setattr(skills, "old_copies_note", lambda: None)
     monkeypatch.setattr(personality, "load_personality", lambda name: SimpleNamespace(servers=["game"], activity={}, events=[]))
 
     core = FastBodyCore(fake_robot, owns_robot=False, stop_event=threading.Event(), config=Config())

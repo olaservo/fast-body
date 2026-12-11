@@ -43,10 +43,10 @@ fast = FastAgent(
 # Skills would otherwise hand the brain a shell on the robot — see skills.py.
 skills.keep_shell_off(fast.app)
 
-# Skills already on disk are listed from the start; the ones the MCP servers
-# serve are pulled in by skills.sync_from_servers once the brain is up. None
-# rather than [] when there are none: fast-agent's default would be to scan
-# the working directory, which on a robot is the daemon's.
+# Local skill directories (FAST_BODY_SKILLS). Skills the MCP servers serve
+# are fast-agent's to list and read. None rather than [] when there are none:
+# fast-agent's default would be to scan the working directory, which on a
+# robot is the daemon's.
 _skills: list[Any] = skills.skill_directories()
 
 # Servers a card asks for extend the env-configured list. fast-agent will only

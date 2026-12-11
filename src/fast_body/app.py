@@ -614,7 +614,8 @@ class FastBodyCore:
         if self.config.trace_url:
             # In the background: an upload must not hold the first turn back.
             self._trace_upload = asyncio.create_task(traces.upload_and_log(self.config), name="trace-upload")
-        logger.info("skills: %s", await skills.sync_from_servers(brain))
+        if note := skills.old_copies_note():
+            logger.info("skills: %s", note)
         from fast_body.personality import load_personality
 
         persona = load_personality(self.config.personality)
@@ -688,13 +689,12 @@ class FastBodyCore:
             logger.exception("events: subscribing failed")
 
     async def _attach_servers(self, brain: Any, needed: list[str], ready: asyncio.Event) -> None:
-        """Attach the user's MCP servers and pull their skills, then keep retrying the ones that failed.
+        """Attach the user's MCP servers, then keep retrying the ones that failed.
 
         `ready` is set once the servers in `needed` have attached or failed.
         """
 
         async def sync() -> None:
-            logger.info("skills: %s", await skills.sync_from_servers(brain))
             await self._subscribe_events(brain)
 
         try:
