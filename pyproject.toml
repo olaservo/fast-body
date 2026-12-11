@@ -29,7 +29,7 @@ dependencies = [
   # Upgrading is: bump here, `uv lock`, tests, deploy.
   # Upstream fast-agent 0.10.81 plus the Hub requirement shared with Reachy:
   # fast-agent pins Hub 2.6.0 and reachy-mini requires Hub <2.
-  "fast-agent-mcp @ git+https://github.com/olaservo/fast-agent@7bbcd445c1f85c90f08a87b5d55ffd231a636e4c",
+  "fast-agent-mcp @ git+https://github.com/olaservo/fast-agent@d29913c41c258c62472f6a082f84c3e91de387d9",
   "fastmcp-slim>=4.2.7",  # embodiment tools use fastmcp.utilities.types.Image
   "prompt_toolkit",  # interactive dev console input layer (also a fast-agent dep)
   "openai==3.66.0",  # realtime transcription; keep in step with fast-agent
