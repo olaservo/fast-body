@@ -76,6 +76,9 @@ if _deferred:
     # outranks every server's `elicitation:` setting, including the `none`
     # that user-added servers default to.
     elicitation_handler=choices.handler,
+    # Adds get_resource, so skills that point at book:// or memory:// URIs can
+    # be followed. It also adds fast-agent's slash_command tool.
+    harness_tools=True,
     default=True,
 )
 async def _body_agent() -> None:
