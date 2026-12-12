@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Publish a tested candidate: push its fast-agent commit to the fork and open a
+# fast-body pull request that pins it. Merging the pull request deploys.
+# Runs in a fast-body checkout of the commit the candidate was tested on.
+set -euo pipefail
+
+review=${REVIEW_DIR:?}
+tag=${REVIEW_TAG:?}
+[[ "$tag" =~ ^v[0-9][0-9.]*$ ]]
+branch="update/fast-agent-$tag"
+fork_url=${FORK_URL:-https://x-access-token:${GH_TOKEN}@github.com/olaservo/fast-agent.git}
+body_url=${BODY_URL:-https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git}
+
+field() { sed -n "s/^$1: //p" "$review/revisions.txt"; }
+candidate=$(field "Hub compatibility commit")
+base=$(field "Fast-body base")
+upstream=$(field "Upstream base" | cut -d' ' -f2)
+
+if [ -z "${DRY_RUN:-}" ] && [ -n "$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --state all --json number --jq '.[].number')" ]; then
+  echo "A pull request for $tag already exists."
+  exit 0
+fi
+
+agent=$(mktemp -d)
+git -C "$agent" init -q
+git -C "$agent" fetch -q --depth=1 https://github.com/evalstate/fast-agent "$upstream"
+git -C "$agent" fetch -q "$review/fast-agent.bundle" refs/heads/fast-body-candidate:refs/heads/candidate
+[ "$(git -C "$agent" rev-parse candidate)" = "$candidate" ]
+git -C "$agent" push -q "$fork_url" "candidate:refs/heads/compat/fast-body-hub1-$tag"
+
+git checkout -q -b "$branch" "$base"
+git apply --index "$review/fast-body.patch"
+git -c user.name="fast-body update check" -c user.email=fast-body-update@users.noreply.github.com \
+  commit -q -m "Update fast-agent to $tag" \
+  -m "Pins olaservo/fast-agent ${candidate:0:7}, which is upstream release $tag plus a Hugging Face Hub 1.x range that Reachy Mini needs."
+git push -q "$body_url" "$branch"
+if [ -n "${DRY_RUN:-}" ]; then
+  exit 0
+fi
+
+run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
+  --title "Update fast-agent to $tag" \
+  --body "fast-agent [$tag](https://github.com/evalstate/fast-agent/releases/tag/$tag) passed the fast-body checks in [this run]($run). This pins [olaservo/fast-agent@${candidate:0:7}](https://github.com/olaservo/fast-agent/commit/$candidate): the release plus a Hugging Face Hub 1.x range that Reachy Mini needs. Merging deploys the Space. Updating a robot stays manual."

@@ -93,3 +93,32 @@ jobs:
           run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
           body=$(printf 'Fast-agent [%s](%s) (%s) passed the fast-body checks. [Review the run and download the tested patch and bundle](%s).\n\n%s' "$REVIEW_TAG" "$upstream" "${REVIEW_SHA:0:9}" "$run" "$marker")
           gh api --method POST "$endpoint" --raw-field "body=$body" --silent
+
+  propose:
+    name: Open the update pull request
+    needs: check
+    if: needs.check.result == 'success' && needs.check.outputs.review_sha != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # UPDATE_TOKEN is a fine-grained token that can push to olaservo/fast-agent
+    # and open pull requests here. A pull request opened with github.token
+    # would not start ci.
+    environment: update
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: fast-agent-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/review
+      - name: Push the candidate and open the pull request
+        env:
+          GH_TOKEN: ${{ secrets.UPDATE_TOKEN }}
+          REVIEW_DIR: ${{ runner.temp }}/review
+          REVIEW_TAG: ${{ needs.check.outputs.review_tag }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "UPDATE_TOKEN is not set. Add it as a secret on the update environment."
+            exit 1
+          fi
+          bash .github/fast-agent-update/propose.sh
