@@ -4,30 +4,33 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from fast_agent.session.snapshot import SessionSnapshot, StoredSession
 
 from fast_body import memory, traces
 from fast_body.config import Config
 
 
-def _info(name: str, minute: int) -> SimpleNamespace:
-    return SimpleNamespace(name=name, last_activity=datetime(2026, 11, 27, 5, minute))
+def _saved(name: str, minute: int) -> StoredSession:
+    when = datetime(2026, 11, 27, 5, minute)
+    return StoredSession(Path(name), SessionSnapshot(session_id=name, created_at=when, last_activity=when))
 
 
 class _Manager:
-    def __init__(self, *infos: SimpleNamespace) -> None:
-        self.infos = list(infos)
+    def __init__(self, *saved: StoredSession) -> None:
+        self.saved = list(saved)
 
-    def list_sessions(self, *, include_empty: bool = True) -> list[SimpleNamespace]:
-        return self.infos
+    def list_sessions(self, *, include_empty: bool = True) -> list[StoredSession]:
+        return self.saved
 
 
 @pytest.fixture
 def robot(monkeypatch, tmp_path):
     """Two saved conversations and a live one, with the Hub calls recorded."""
-    manager = _Manager(_info("old", 1), _info("game", 2), _info("live", 3))
+    manager = _Manager(_saved("old", 1), _saved("game", 2), _saved("live", 3))
     calls = SimpleNamespace(created=[], exported=[], tokens=[], fail_on=None)
     monkeypatch.setattr(traces, "MEMORY_DIR", tmp_path)
     monkeypatch.setattr(memory, "session_manager", lambda: manager)
@@ -92,7 +95,7 @@ def test_an_uploaded_conversation_goes_up_again_only_after_it_changes(robot):
     robot.exported.clear()
     assert _run("hf://buckets/me/traces") == "nothing new for hf://buckets/me/traces"
 
-    robot.manager.infos[1] = _info("game", 30)
+    robot.manager.saved[1] = _saved("game", 30)
     _run("hf://buckets/me/traces")
     assert [name for name, _ in robot.exported] == ["game"]
 

@@ -73,10 +73,10 @@ def _save_ledger(ledger: dict[str, str]) -> None:
 def pending(manager: Any, ledger: dict[str, str], live: str | None) -> list[tuple[str, str]]:
     """(session name, last activity) for each conversation that needs uploading."""
     out: list[tuple[str, str]] = []
-    for info in manager.list_sessions(include_empty=False):
-        stamp = info.last_activity.isoformat()
-        if info.name != live and ledger.get(info.name) != stamp:
-            out.append((info.name, stamp))
+    for saved in manager.list_sessions(include_empty=False):
+        stamp = saved.snapshot.last_activity.isoformat()
+        if saved.session_id != live and ledger.get(saved.session_id) != stamp:
+            out.append((saved.session_id, stamp))
     return out
 
 

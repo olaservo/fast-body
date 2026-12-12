@@ -7,6 +7,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from fast_agent.session.session_manager import SessionManager
+from fast_agent.session.snapshot import SessionMetadataSnapshot, SessionSnapshot, StoredSession
 
 from fast_body import memory
 from fast_body.config import Config, export_memory_env
@@ -59,13 +61,14 @@ class FakeBrain:
 
 def _session(name="2608272127-abc", hours_ago=1.0, title=""):
     when = datetime.now() - timedelta(hours=hours_ago)
-    info = SimpleNamespace(
-        name=name,
+    # fast-agent's own classes, so a field it renames fails here.
+    snapshot = SessionSnapshot(
+        session_id=name,
         created_at=when,
         last_activity=when,
-        metadata={"title": title} if title else {},
+        metadata=SessionMetadataSnapshot(title=title or None),
     )
-    return SimpleNamespace(info=info)
+    return StoredSession(directory=Path(name), snapshot=snapshot)
 
 
 class FakeManager:
@@ -83,11 +86,11 @@ class FakeManager:
         return SimpleNamespace(session=self.latest)
 
     def list_sessions(self, *, include_empty=True):
-        return [s.info for s in self.sessions]
+        return list(self.sessions)
 
     def delete_session(self, name):
         self.deleted.append(name)
-        return any(s.info.name == name for s in self.sessions)
+        return any(s.session_id == name for s in self.sessions)
 
 
 class LeasingManager(FakeManager):
@@ -101,12 +104,12 @@ class LeasingManager(FakeManager):
 
     def delete_session(self, name):
         self.deleted.append(name)
-        if name == self.current_session.info.name:
+        if name == self.current_session.session_id:
             return False
-        return any(s.info.name == name for s in self.sessions)
+        return any(s.session_id == name for s in self.sessions)
 
     def delete_owned_session(self, session):
-        self.owned_deleted.append(session.info.name)
+        self.owned_deleted.append(session.session_id)
         return True
 
 
@@ -233,7 +236,7 @@ async def test_memory_off_still_binds_so_the_page_can_delete(bound, monkeypatch)
 
     await memory.resume_recent(FakeBrain(), Config())
 
-    assert [s["name"] for s in memory.list_sessions()] == [saved.info.name]
+    assert [s["name"] for s in memory.list_sessions()] == [saved.session_id]
 
 
 @pytest.mark.asyncio
@@ -256,6 +259,34 @@ async def test_an_unresumable_session_does_not_stop_the_conversation(bound, monk
 async def test_nothing_saved_yet(bound):
     bound(FakeManager(latest=None))
     assert "nothing to resume" in (await memory.resume_recent(FakeBrain(), Config())).status
+
+
+@pytest.mark.asyncio
+async def test_a_conversation_survives_a_restart_with_the_real_manager(bound, tmp_path, monkeypatch):
+    """fast-agent 0.10.82 renamed the session fields. The robot crashed on its next start."""
+    monkeypatch.setattr(memory, "MEMORY_DIR", tmp_path)
+    monkeypatch.setenv("FAST_BODY_MEMORY_RESUME_H", "6")
+    monkeypatch.setenv("FAST_BODY_PERSONALITY", "pirate")
+
+    def start():
+        return bound(SessionManager(cwd=tmp_path, home_override=tmp_path))
+
+    session = start().create_session("the garden")
+    name = session.session_id
+    assert memory.live_session_name() == name
+    await session.close_cleanly()
+
+    start()
+    (entry,) = memory.list_sessions()
+    assert (entry["name"], entry["title"], entry["age_hours"]) == (name, "the garden", 0.0)
+
+    outcome = await memory.resume_recent(FakeBrain(), Config())
+
+    assert outcome.resumed is True, outcome.status
+    assert memory.live_session_name() == name
+    assert memory.session_cards() == {name: "pirate"}
+    assert memory.delete_session(name) is True
+    assert memory.list_sessions() == []
 
 
 # ── the context budget ────────────────────────────────────────────────────
@@ -474,7 +505,7 @@ class CardManager(FakeManager):
         return self.sessions[0] if self.sessions else None
 
     def load_session(self, name):
-        return next((s for s in self.sessions if s.info.name == name), None)
+        return next((s for s in self.sessions if s.session_id == name), None)
 
     async def resume_session_agents_async(self, agents, name, fallback_agent_name=None):
         self.resumed.append(name)

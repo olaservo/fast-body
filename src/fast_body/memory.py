@@ -17,7 +17,7 @@ import logging
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -59,7 +59,12 @@ def session_manager() -> Any | None:
 
 
 def _age_hours(when: datetime) -> float:
-    return (datetime.now() - when).total_seconds() / 3600.0
+    # fast-agent's times carry a zone; ones read from older files may not, and are local.
+    return (datetime.now(UTC) - when.astimezone(UTC)).total_seconds() / 3600.0
+
+
+def _stamp(when: datetime) -> str:
+    return when.astimezone().isoformat(timespec="seconds")
 
 
 # Which personality card each saved conversation belongs to: session name ->
@@ -95,7 +100,7 @@ def tag_live(card: str) -> None:
     manager = session_manager()
     try:
         # Forgotten conversations leave the file here.
-        kept = {info.name for info in manager.list_sessions()} | {name} if manager is not None else set(cards)
+        kept = {s.session_id for s in manager.list_sessions()} | {name} if manager is not None else set(cards)
         path = _cards_file()
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps({k: v for k, v in cards.items() if k in kept}, indent=1), encoding="utf-8")
@@ -106,13 +111,13 @@ def tag_live(card: str) -> None:
 
 def _latest_outside(manager: Any, others: set[str]) -> Any | None:
     """The newest saved conversation with content whose name is not in `others`."""
-    for info in manager.list_sessions(include_empty=False):
-        if info.name in others:
+    for saved in manager.list_sessions(include_empty=False):
+        if saved.session_id in others:
             continue
         owned = getattr(manager, "owned_elsewhere", None)
-        if owned is not None and owned(info.name):
+        if owned is not None and owned(saved.session_id):
             continue
-        session = manager.load_session(info.name)
+        session = manager.load_session(saved.session_id)
         if session is not None:
             return session
     return None
@@ -153,6 +158,7 @@ async def resume_recent(brain: Any, cfg: Config) -> Resume:
             latest = _latest_outside(manager, others)
         else:
             latest = manager.load_latest_session(require_content=True)
+        age = _age_hours(latest.snapshot.last_activity) if latest is not None else 0.0
     except Exception as e:
         logger.warning("could not read the last session: %s", e)
         return Resume("unreadable, starting fresh")
@@ -162,7 +168,6 @@ async def resume_recent(brain: Any, cfg: Config) -> Resume:
             return Resume(f"nothing saved as {cfg.personality}, starting fresh")
         return Resume(f"nothing to resume, saving to {MEMORY_DIR}")
 
-    age = _age_hours(latest.info.last_activity)
     if age > cfg.memory_resume_h:
         return Resume(f"last conversation was {age:.1f}h ago (over {cfg.memory_resume_h:g}h), starting fresh")
 
@@ -170,12 +175,12 @@ async def resume_recent(brain: Any, cfg: Config) -> Resume:
         agent = brain.resolve_agent(None)  # the default "body" agent
         wanted, wire_before = _brain_model(agent)
         result = await manager.resume_session_agents_async(
-            {agent.name: agent}, latest.info.name, fallback_agent_name=agent.name
+            {agent.name: agent}, latest.session_id, fallback_agent_name=agent.name
         )
     except Exception as e:
         # A session written by an older build, or a half-written one. Losing the
         # memory is survivable; refusing to start the conversation is not.
-        logger.warning("could not resume %s: %s", latest.info.name, e)
+        logger.warning("could not resume %s: %s", latest.session_id, e)
         return Resume("unresumable, starting fresh")
 
     if result is None:
@@ -185,7 +190,7 @@ async def resume_recent(brain: Any, cfg: Config) -> Resume:
     tag_live(cfg.personality)
     turns = len(getattr(agent, "message_history", []) or [])
     return Resume(
-        f"resumed {result.session.info.name} from {age:.1f}h ago, {turns} messages",
+        f"resumed {result.session.session_id} from {age:.1f}h ago, {turns} messages",
         resumed=True,
     )
 
@@ -344,7 +349,7 @@ def list_sessions() -> list[dict[str, Any]]:
         # robot is about to resume.
         return _list_sessions_from_disk()
     try:
-        infos = manager.list_sessions(include_empty=False)
+        saved = manager.list_sessions(include_empty=False)
     except Exception as e:
         logger.warning("could not list sessions: %s", e)
         return []
@@ -354,14 +359,14 @@ def list_sessions() -> list[dict[str, Any]]:
     cards = _cards()
     return [
         {
-            "name": info.name,
-            "title": extract_session_title(info.metadata) or "",
-            "personality": cards.get(info.name, ""),
-            "started": info.created_at.isoformat(timespec="seconds"),
-            "last_activity": info.last_activity.isoformat(timespec="seconds"),
-            "age_hours": round(_age_hours(info.last_activity), 1),
+            "name": s.session_id,
+            "title": extract_session_title(s.snapshot) or "",
+            "personality": cards.get(s.session_id, ""),
+            "started": _stamp(s.snapshot.created_at),
+            "last_activity": _stamp(s.snapshot.last_activity),
+            "age_hours": round(_age_hours(s.snapshot.last_activity), 1),
         }
-        for info in infos
+        for s in saved
     ]
 
 
@@ -398,8 +403,8 @@ def _list_sessions_from_disk() -> list[dict[str, Any]]:
             {
                 "name": meta.get("session_id") or session_dir.name,
                 "title": str(title),
-                "started": created.isoformat(timespec="seconds"),
-                "last_activity": last.isoformat(timespec="seconds"),
+                "started": _stamp(created),
+                "last_activity": _stamp(last),
                 "age_hours": round(_age_hours(last), 1),
             }
         )
@@ -411,7 +416,7 @@ def live_session_name() -> str | None:
     """The conversation fast-agent is writing to right now, if the brain is up."""
     manager = session_manager()
     session = getattr(manager, "current_session", None) if manager is not None else None
-    return getattr(getattr(session, "info", None), "name", None)
+    return session.session_id if session is not None else None
 
 
 def delete_session(name: str) -> bool:
@@ -427,7 +432,7 @@ def delete_session(name: str) -> bool:
         return _delete_from_disk(name)
     try:
         live = getattr(manager, "current_session", None)
-        if live is not None and live.info.name == name:
+        if live is not None and live.session_id == name:
             return bool(manager.delete_owned_session(live))
         return bool(manager.delete_session(name))
     except Exception as e:
