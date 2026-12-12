@@ -64,6 +64,15 @@ def test_config_is_searched_in_the_package_dir_first(tmp_path, monkeypatch):
     assert config_module._find_config(".env") == package_dir / ".env"
 
 
+def test_the_instance_dir_is_the_package_dir_unless_the_launcher_names_one(tmp_path, monkeypatch):
+    from fast_body import config as config_module
+
+    monkeypatch.delenv("FAST_BODY_INSTANCE_DIR", raising=False)
+    assert config_module._instance_dir() == config_module.PACKAGE_DIR
+    monkeypatch.setenv("FAST_BODY_INSTANCE_DIR", str(tmp_path))
+    assert config_module._instance_dir() == tmp_path
+
+
 def test_config_falls_back_to_the_repo_root(tmp_path, monkeypatch):
     from fast_body import config as config_module
 

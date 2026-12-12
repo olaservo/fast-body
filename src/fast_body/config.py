@@ -37,9 +37,22 @@ PROJECT_ROOT = PACKAGE_DIR.parent.parent
 _CONFIG_DIRS = (PACKAGE_DIR, PROJECT_ROOT)
 
 
-def _find_config(filename: str) -> Path | None:
+def _instance_dir() -> Path:
+    """Where this instance's .env lives: beside the package the daemon installed.
+
+    Under launch.py the app runs from its own environment, and the launcher
+    names the daemon's copy of the package in FAST_BODY_INSTANCE_DIR.
+    """
+    named = os.getenv("FAST_BODY_INSTANCE_DIR", "").strip()
+    return Path(named) if named else PACKAGE_DIR
+
+
+INSTANCE_DIR = _instance_dir()
+
+
+def _find_config(filename: str, dirs: tuple[Path, ...] | None = None) -> Path | None:
     """First existing `filename` across the config directories, or None."""
-    for directory in _CONFIG_DIRS:
+    for directory in _CONFIG_DIRS if dirs is None else dirs:
         candidate = directory / filename
         if candidate.is_file():
             return candidate
@@ -73,7 +86,7 @@ def packaged_servers() -> set[str]:
     return set(servers) if isinstance(servers, dict) else set()
 
 
-_DOTENV = _find_config(".env")
+_DOTENV = _find_config(".env", (INSTANCE_DIR, *_CONFIG_DIRS))
 if _DOTENV is not None:
     # override=False: a real environment variable always beats the file.
     load_dotenv(_DOTENV, override=False)
@@ -201,7 +214,7 @@ def config_sources() -> str:
 
 # Where the settings page writes. An existing file wins so a source checkout keeps
 # using its own .env; otherwise we create one beside the installed package.
-ENV_FILE = _DOTENV or (PACKAGE_DIR / ".env")
+ENV_FILE = _DOTENV or (INSTANCE_DIR / ".env")
 
 # Only these may be written from the settings page. A whitelist, so a request
 # can't set PATH or anything else the process reads.

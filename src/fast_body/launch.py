@@ -123,6 +123,8 @@ def main() -> None:
         raise SystemExit(1) from error
     for key in SCRUBBED:
         os.environ.pop(key, None)
+    # The settings page has always saved keys to a .env beside this package.
+    os.environ["FAST_BODY_INSTANCE_DIR"] = str(Path(__file__).resolve().parent)
     say(f"starting {APP_MODULE} with {python}")
     os.execv(python, [str(python), "-u", "-m", APP_MODULE])
 

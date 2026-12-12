@@ -104,6 +104,7 @@ def test_the_app_starts_in_the_venv_without_apps_venv_gstreamer_paths(
     path, args, env = execs[0]
     assert args == [str(tmp_path / "python"), "-u", "-m", "fast_body.app"]
     assert "GST_PLUGIN_PATH_1_0" not in env and "PYTHONPATH" not in env
+    assert env["FAST_BODY_INSTANCE_DIR"] == str(Path(launch.__file__).resolve().parent)
 
 
 def test_the_entry_point_object_is_the_app_class() -> None:
