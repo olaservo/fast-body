@@ -16,9 +16,13 @@ candidate=$(field "Hub compatibility commit")
 base=$(field "Fast-body base")
 upstream=$(field "Upstream base" | cut -d' ' -f2)
 
-if [ -z "${DRY_RUN:-}" ] && [ -n "$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --state all --json number --jq '.[].number')" ]; then
-  echo "A pull request for $tag already exists."
-  exit 0
+if [ -z "${DRY_RUN:-}" ]; then
+  existing=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --state all --json url --jq '.[0].url // empty')
+  if [ -n "$existing" ]; then
+    echo "A pull request for $tag already exists: $existing"
+    echo "pr_url=$existing" >> "$GITHUB_OUTPUT"
+    exit 0
+  fi
 fi
 
 agent=$(mktemp -d)
@@ -39,6 +43,7 @@ if [ -n "${DRY_RUN:-}" ]; then
 fi
 
 run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
+url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
   --title "Update fast-agent to $tag" \
-  --body "fast-agent [$tag](https://github.com/evalstate/fast-agent/releases/tag/$tag) passed the fast-body checks in [this run]($run). This pins [olaservo/fast-agent@${candidate:0:7}](https://github.com/olaservo/fast-agent/commit/$candidate): the release plus a Hugging Face Hub 1.x range that Reachy Mini needs. Merging deploys the Space. Updating a robot stays manual."
+  --body "fast-agent [$tag](https://github.com/evalstate/fast-agent/releases/tag/$tag) passed the fast-body checks in [this run]($run). This pins [olaservo/fast-agent@${candidate:0:7}](https://github.com/olaservo/fast-agent/commit/$candidate): the release plus a Hugging Face Hub 1.x range that Reachy Mini needs. Merging deploys the Space. Updating a robot stays manual.")
+echo "pr_url=$url" >> "$GITHUB_OUTPUT"

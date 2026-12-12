@@ -64,9 +64,11 @@ jobs:
 
   notify:
     name: Notify review subscribers
-    needs: check
+    needs: [check, propose]
     # REVIEW_ISSUE is a repository variable: the issue that collects the comments.
-    if: needs.check.result == 'success' && needs.check.outputs.review_sha != '' && github.ref == 'refs/heads/main' && vars.REVIEW_ISSUE != ''
+    # The pull request is opened with the owner's token, so GitHub sends the
+    # owner nothing for it. This bot comment is the email, with the PR linked.
+    if: always() && needs.check.result == 'success' && needs.check.outputs.review_sha != '' && github.ref == 'refs/heads/main' && vars.REVIEW_ISSUE != ''
     runs-on: ubuntu-latest
     permissions:
       issues: write
@@ -78,6 +80,7 @@ jobs:
           REVIEW_SHA: ${{ needs.check.outputs.review_sha }}
           REVIEW_TAG: ${{ needs.check.outputs.review_tag }}
           REVIEW_ISSUE: ${{ vars.REVIEW_ISSUE }}
+          PR_URL: ${{ needs.propose.outputs.pr_url }}
         run: |
           set -euo pipefail
           [[ "$REVIEW_SHA" =~ ^[0-9a-f]{40}$ ]]
@@ -91,7 +94,12 @@ jobs:
           fi
           upstream="https://github.com/evalstate/fast-agent/releases/tag/$REVIEW_TAG"
           run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
-          body=$(printf 'Fast-agent [%s](%s) (%s) passed the fast-body checks. [Review the run and download the tested patch and bundle](%s).\n\n%s' "$REVIEW_TAG" "$upstream" "${REVIEW_SHA:0:9}" "$run" "$marker")
+          if [[ -n "$PR_URL" ]]; then
+            pr="Merge $PR_URL to deploy it."
+          else
+            pr="No pull request was opened. Check the propose job in the run."
+          fi
+          body=$(printf 'Fast-agent [%s](%s) (%s) passed the fast-body checks. %s [Run](%s).\n\n%s' "$REVIEW_TAG" "$upstream" "${REVIEW_SHA:0:9}" "$pr" "$run" "$marker")
           gh api --method POST "$endpoint" --raw-field "body=$body" --silent
 
   propose:
@@ -103,6 +111,8 @@ jobs:
     # and open pull requests here. A pull request opened with github.token
     # would not start ci.
     environment: update
+    outputs:
+      pr_url: ${{ steps.propose.outputs.pr_url }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -112,6 +122,7 @@ jobs:
           name: fast-agent-candidate-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/review
       - name: Push the candidate and open the pull request
+        id: propose
         env:
           GH_TOKEN: ${{ secrets.UPDATE_TOKEN }}
           REVIEW_DIR: ${{ runner.temp }}/review
