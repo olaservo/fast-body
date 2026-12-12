@@ -1,0 +1,50 @@
+name: Deploy to the Space
+
+# Uploads main to the Space named by the SPACE_ID repository variable after ci
+# passes, or any ref on demand. Without SPACE_ID, as in a fork, it does nothing.
+# The `space` environment holds HF_TOKEN and allows main only. Updating the app
+# on a robot stays manual.
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit, branch or tag to deploy
+        default: main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: space-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      vars.SPACE_ID != '' && (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: space
+    steps:
+      # The script comes from this workflow's commit, so an older commit can be
+      # deployed as a rollback. The full history makes that commit available.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: '3.12'
+          enable-cache: false
+      - name: Build and upload
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          SPACE_ID: ${{ vars.SPACE_ID }}
+          TARGET: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.event.workflow_run.head_sha }}
+        run: uv run --no-project --with huggingface_hub==2.7.0 python .github/space/deploy.py --sha "$TARGET" --out "$RUNNER_TEMP/space"

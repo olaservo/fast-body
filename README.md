@@ -72,6 +72,8 @@ Later versions go out with `POST /api/apps/update/fast_body`, or the dashboard's
 
 A Space holding the repo as is puts fast-body and all its dependencies in the daemon's shared app environment. fast-agent pins OpenAI exactly, so another app with a different pin breaks it, or it breaks that app. To give fast-body its own environment, build the app as a wheel into `src/fast_body/_env/` and replace the Space's `dependencies` with `["uv>=0.9"]`. The daemon then installs only the launcher, and `src/fast_body/launch.py` installs the wheel into `~/.fast-body/venv` on the first start after each update.
 
+`.github/workflows/space-deploy.yml` does all of this on every push to `main` once the repository has a `SPACE_ID` variable and a `space` environment with an `HF_TOKEN` secret that can write to that Space.
+
 ## Configure
 
 **Brain**: `src/fast_body/fast-agent.config.yaml`, which ships inside the package:

@@ -1,0 +1,95 @@
+name: Prepare fast-agent update
+
+on:
+  schedule:
+    - cron: '0 9 * * *'
+      timezone: America/Phoenix
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prepare-fast-agent-update
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      review_sha: ${{ steps.candidate.outputs.review_sha }}
+      review_tag: ${{ steps.candidate.outputs.review_tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: '3.12'
+          enable-cache: false
+      # uv lock in prepare.py builds pygobject, which needs cairo.
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libcairo2-dev libgirepository1.0-dev pkg-config gir1.2-gstreamer-1.0 gir1.2-gst-plugins-base-1.0
+      - name: Compare the latest release and prepare a candidate
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python .github/fast-agent-update/prepare.py
+      - name: Test the candidate
+        if: steps.candidate.outputs.test == 'true'
+        env:
+          FAST_AGENT_HOME: ${{ runner.temp }}/fast-body-test-home
+        run: |
+          uv sync --locked --all-extras
+          uv run --locked ruff check .
+          uv run --locked mypy src
+          uv run --locked pytest -q
+          uv run --locked python .github/fast-agent-update/smoke.py
+          uv pip compile --python-version 3.12 --python-platform aarch64-unknown-linux-gnu pyproject.toml --output-file "$RUNNER_TEMP/review/arm64-requirements.txt" > /dev/null
+      - name: Save the tested candidate for review
+        if: steps.candidate.outputs.test == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: fast-agent-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/review/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Record the review step
+        if: steps.candidate.outputs.test == 'true'
+        run: |
+          echo 'Checks passed. Review the bundle, fast-body patch and ARM64 resolution in the run artifact. Publishing the dependency, app or Space, and installing on Reachy, each remain manual.' >> "$GITHUB_STEP_SUMMARY"
+
+  notify:
+    name: Notify review subscribers
+    needs: check
+    # REVIEW_ISSUE is a repository variable: the issue that collects the comments.
+    if: needs.check.result == 'success' && needs.check.outputs.review_sha != '' && github.ref == 'refs/heads/main' && vars.REVIEW_ISSUE != ''
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Link the tested candidate in the review thread
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEW_SHA: ${{ needs.check.outputs.review_sha }}
+          REVIEW_TAG: ${{ needs.check.outputs.review_tag }}
+          REVIEW_ISSUE: ${{ vars.REVIEW_ISSUE }}
+        run: |
+          set -euo pipefail
+          [[ "$REVIEW_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$REVIEW_ISSUE" =~ ^[0-9]+$ ]]
+          endpoint="repos/$GITHUB_REPOSITORY/issues/$REVIEW_ISSUE/comments"
+          marker="<!-- fast-body-review:$REVIEW_SHA -->"
+          comments=$(gh api --paginate "$endpoint?per_page=100" --jq '.[] | select(.user.login == "github-actions[bot]") | .body')
+          if [[ "$comments" == *"$marker"* ]]; then
+            echo "Subscribers have already been notified for $REVIEW_SHA."
+            exit 0
+          fi
+          upstream="https://github.com/evalstate/fast-agent/releases/tag/$REVIEW_TAG"
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          body=$(printf 'Fast-agent [%s](%s) (%s) passed the fast-body checks. [Review the run and download the tested patch and bundle](%s).\n\n%s' "$REVIEW_TAG" "$upstream" "${REVIEW_SHA:0:9}" "$run" "$marker")
+          gh api --method POST "$endpoint" --raw-field "body=$body" --silent
