@@ -110,16 +110,18 @@ def tag_live(card: str) -> None:
 
 
 def _latest_outside(manager: Any, others: set[str]) -> Any | None:
-    """The newest saved conversation with content whose name is not in `others`."""
+    """The newest saved conversation with content whose name is not in `others`.
+
+    Read from the listing, not loaded: loading makes it the one being written,
+    and a fresh conversation would then be saved over it.
+    """
     for saved in manager.list_sessions(include_empty=False):
         if saved.session_id in others:
             continue
         owned = getattr(manager, "owned_elsewhere", None)
-        if owned is not None and owned(saved.session_id):
+        if owned is not None and owned(saved.directory):
             continue
-        session = manager.load_session(saved.session_id)
-        if session is not None:
-            return session
+        return saved
     return None
 
 
@@ -154,10 +156,7 @@ async def resume_recent(brain: Any, cfg: Config) -> Resume:
     # A conversation is resumed by the card that had it, not by the next one.
     others = {name for name, card in _cards().items() if card != cfg.personality}
     try:
-        if others:
-            latest = _latest_outside(manager, others)
-        else:
-            latest = manager.load_latest_session(require_content=True)
+        latest = _latest_outside(manager, others)
         age = _age_hours(latest.snapshot.last_activity) if latest is not None else 0.0
     except Exception as e:
         logger.warning("could not read the last session: %s", e)

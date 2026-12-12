@@ -73,17 +73,13 @@ def _session(name="2608272127-abc", hours_ago=1.0, title=""):
 
 class FakeManager:
     def __init__(self, latest=None, sessions=None):
-        self.latest = latest
-        self.sessions = sessions if sessions is not None else []
+        self.sessions = sessions if sessions is not None else [latest] if latest is not None else []
         self.resumed: list[str] = []
         self.deleted: list[str] = []
 
-    def load_latest_session(self, *, require_content=False):
-        return self.latest
-
     async def resume_session_agents_async(self, agents, name, fallback_agent_name=None):
         self.resumed.append(name)
-        return SimpleNamespace(session=self.latest)
+        return SimpleNamespace(session=next(s for s in self.sessions if s.session_id == name))
 
     def list_sessions(self, *, include_empty=True):
         return list(self.sessions)
@@ -287,6 +283,36 @@ async def test_a_conversation_survives_a_restart_with_the_real_manager(bound, tm
     assert memory.session_cards() == {name: "pirate"}
     assert memory.delete_session(name) is True
     assert memory.list_sessions() == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("others", [{}, {"2608272127-abcdef": "keeper"}])
+async def test_starting_fresh_leaves_the_last_conversation_alone(bound, tmp_path, monkeypatch, others):
+    """Observed on the robot 2026-12-12: "starting fresh" saved over the last conversation."""
+    import json
+
+    monkeypatch.setattr(memory, "MEMORY_DIR", tmp_path)
+    monkeypatch.setenv("FAST_BODY_MEMORY_RESUME_H", "6")
+    monkeypatch.setenv("FAST_BODY_PERSONALITY", "pirate")
+    (tmp_path / "session_cards.json").write_text(json.dumps(others), encoding="utf-8")
+
+    def start():
+        return bound(SessionManager(cwd=tmp_path, home_override=tmp_path))
+
+    old = start().create_session("last night")
+    await old.close_cleanly()
+    meta = old.directory / "session.json"
+    saved = json.loads(meta.read_text(encoding="utf-8"))
+    saved["last_activity"] = (datetime.now() - timedelta(hours=20)).isoformat()
+    meta.write_text(json.dumps(saved), encoding="utf-8")
+    before = meta.read_bytes()
+
+    manager = start()
+    outcome = await memory.resume_recent(FakeBrain(), Config())
+
+    assert "starting fresh" in outcome.status
+    assert manager.current_session is None  # the next save opens a new one
+    assert meta.read_bytes() == before
 
 
 # ── the context budget ────────────────────────────────────────────────────
@@ -500,9 +526,6 @@ class CardManager(FakeManager):
     def __init__(self, sessions, live=None):
         super().__init__(sessions=sessions)
         self.current_session = live
-
-    def load_latest_session(self, *, require_content=False):
-        return self.sessions[0] if self.sessions else None
 
     def load_session(self, name):
         return next((s for s in self.sessions if s.session_id == name), None)
