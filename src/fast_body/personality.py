@@ -70,6 +70,8 @@ class Personality:
     # `variables.events`: MCP Events to subscribe to once the card's servers
     # are attached, see events.py.
     events: list[EventSpec] = field(default_factory=list)
+    # `variables.quiet_events`: say nothing aloud once a wake event is in the turn.
+    quiet_events: bool = False
 
 
 def _external_dir() -> Path | None:
@@ -179,6 +181,7 @@ def _load_card(name: str, path: Path) -> Personality:
         cast=Cast.from_card(variables.get("cast"), narrator_names=(name,)),
         activity=_activity_labels(variables.get("activity")),
         events=parse_specs(variables.get("events")),
+        quiet_events=variables.get("quiet_events") is True,
     )
 
 

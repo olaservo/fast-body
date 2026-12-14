@@ -47,11 +47,13 @@ class TurnSpeech:
         stopping: asyncio.Event | None = None,
         on_start: Callable[[], None] | None = None,
         on_end: Callable[[], None] | None = None,
+        quiet: Callable[[], bool] = lambda: False,
     ) -> None:
         self.voice = voice
         self._stopping = stopping
         self._on_start = on_start
         self._on_end = on_end
+        self._quiet = quiet
         self.spoken: Counter[str] = Counter()
         self.speaking = False
         self._finished_at: float | None = None
@@ -97,6 +99,9 @@ class TurnSpeech:
         if not parts or (self._stopping is not None and self._stopping.is_set()):
             return
         text = "\n\n".join(parts)
+        if self._quiet():
+            logger.info("robot (not spoken): %s", text)
+            return
         logger.info("robot: %s", text)
         self.speaking = True
         if self._on_start is not None:

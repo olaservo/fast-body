@@ -196,6 +196,9 @@ class FastBodyCore:
         self.listen_gate: ListenGate | None = None
         self._antenna_task: asyncio.Task | None = None
 
+    _quiet_events = False  # the card's setting, read in _attach_brain
+    _event_turn = False  # a wake event started the current turn
+
     # ── lifecycle ────────────────────────────────────────────────────────
     def _prepare_robot(self) -> None:
         try:
@@ -636,6 +639,7 @@ class FastBodyCore:
         self._card_problems = tuple(mcp_servers.card_problems())
         for problem in self._card_problems:
             logger.warning("mcp: the %s card needs %s: %s", self.config.personality, problem["name"], problem["reason"])
+        self._quiet_events = persona.quiet_events
         if persona.events:
             manager = events.manager_for(brain.resolve_agent(None))
             if manager is not None:
@@ -749,6 +753,7 @@ class FastBodyCore:
             if self.stop_event.is_set():
                 break
             wakes = self._wakes
+            self._event_turn = woke
             if woke:
                 text = events.WAKE_PROMPT
             elif not text:
@@ -797,6 +802,7 @@ class FastBodyCore:
                 if wakes is not None:
                     wakes.drop()
                 continue
+            quiet = self._quiet_turn()
             if wakes is not None:
                 if not failed and _provider_failed(agent, start):
                     failed = True
@@ -818,6 +824,9 @@ class FastBodyCore:
             if agent is not None and isinstance(reply, str):
                 # The whole turn, less what was said between its tool calls.
                 reply = _turn_spoken_text(agent, start, reply, speech.spoken if speech is not None else None)
+            if quiet and isinstance(reply, str) and reply.strip():
+                logger.info("robot (not spoken): %s", reply)
+                reply = ""
             silent = isinstance(reply, str) and not reply.strip()
             logger.info(
                 "turn latency: %.0f ms (user done → %s)%s",
@@ -1011,6 +1020,10 @@ class FastBodyCore:
             return None, True
         return task.result(), False
 
+    def _quiet_turn(self) -> bool:
+        """Whether the card keeps this turn's text unspoken: a wake event started it or came in during it."""
+        return self._quiet_events and (self._event_turn or (self._wakes is not None and self._wakes.owed))
+
     def _build_turn_speech(self) -> TurnSpeech | None:
         """Mid-turn speech, or None when the flag is off (the turn is then spoken once, at the end)."""
         if not self.config.speak_between_tools or self.voice is None:
@@ -1020,6 +1033,7 @@ class FastBodyCore:
             stopping=self._stopping,
             on_start=lambda: self._cue(cues.SPEAKING),
             on_end=lambda: self._cue(cues.THINKING),
+            quiet=self._quiet_turn,
         )
 
     def _start_tts_warm_up(self) -> asyncio.Task | None:
