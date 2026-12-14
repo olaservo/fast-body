@@ -523,7 +523,8 @@ async def test_the_first_turn_waits_for_a_server_the_card_names(store, monkeypat
     monkeypatch.setattr(memory, "resume_recent", resume)
     monkeypatch.setattr(memory, "apply_context_budget", lambda brain, config: "ok")
     monkeypatch.setattr(skills, "old_copies_note", lambda: None)
-    monkeypatch.setattr(personality, "load_personality", lambda name: SimpleNamespace(servers=["game"], activity={}, events=[]))
+    card = SimpleNamespace(servers=["game"], activity={}, events=[], quiet_events=False)
+    monkeypatch.setattr(personality, "load_personality", lambda name: card)
 
     core = FastBodyCore(fake_robot, owns_robot=False, stop_event=threading.Event(), config=Config())
     brain = FakeBrain()

@@ -268,3 +268,25 @@ async def test_the_cards_missing_servers_are_said_once_at_start():
     core._card_problems = ({"name": "keeper", "reason": "503"}, {"name": "game-state", "reason": "not set up"})
     await core._say_card_problems()
     assert voice.spoken == ["I can't reach keeper and game-state right now, so some of what I do won't work."]
+
+
+async def test_with_quiet_events_an_event_turn_is_not_spoken():
+    manager, voice = FakeManager(), WakeVoice()
+    core = _core(voice, manager)
+    core._quiet_events = True
+    core.config.speak_between_tools = True
+    core._turn_speech = core._build_turn_speech()
+    await core._wakes.subscribe(["forge"])
+
+    class NarratingBrain(Brain):
+        async def send(self, text):
+            await core._turn_speech.speak_message(SimpleNamespace(content=[SimpleNamespace(text=f"On it: {text}")]))
+            return await super().send(text)
+
+    brain = NarratingBrain(manager, ["I hold a dragon.", "Hello!"])
+    manager.deliver("forge", "forge.your_move")
+    asyncio.get_running_loop().call_later(0.1, voice.lines.put_nowait, "Hi")
+    await _run(core, brain, lambda: "Hello!" in voice.spoken)
+
+    assert brain.sent == [events.WAKE_PROMPT, "Hi"]
+    assert voice.spoken == ["On it: Hi", "Hello!"]

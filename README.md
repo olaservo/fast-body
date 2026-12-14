@@ -134,7 +134,7 @@ You are a robot of staggering intelligence and no enthusiasm whatsoever. …
 
 Under `variables:`, `voice` is which voice speaks and `delivery` is how it speaks: tone, pace, whether sentences lift or fall. A card can also set `model:` to use a different brain, `servers:` to name the MCP servers it needs, and `variables.activity` to name tool calls on the chat page (`dance: striking up a tune`).
 
-A card can subscribe to MCP Events from its servers with `variables.events`, a list of `server`, `name`, optional `arguments` and optional `wake`. What arrives is handed to the brain at the start of its next turn, marked as untrusted data. With `wake: true` an event also starts a turn when nobody is speaking, and the robot says the reply aloud. The server has to be attached with `protocol_mode: modern`.
+A card can subscribe to MCP Events from its servers with `variables.events`, a list of `server`, `name`, optional `arguments` and optional `wake`. What arrives is handed to the brain at the start of its next turn, marked as untrusted data. With `wake: true` an event also starts a turn when nobody is speaking, and the robot says the reply aloud. The server has to be attached with `protocol_mode: modern`. With `quiet_events: true` next to `events`, the robot says nothing aloud in a turn that a wake event started or arrived in, for a card that plays a hand it should not reveal.
 
 ```yaml
 servers: [forge]

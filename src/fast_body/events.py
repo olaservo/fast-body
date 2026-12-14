@@ -174,6 +174,11 @@ class EventWakes:
             return
         await self._manager.wait_for_wake()
 
+    @property
+    def owed(self) -> bool:
+        """Whether a wake event arrived that no finished turn has covered."""
+        return self._owed
+
     def turn_ok(self) -> None:
         """A turn finished, so whatever it drained reached the brain."""
         self._owed = False
