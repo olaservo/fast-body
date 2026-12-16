@@ -650,8 +650,8 @@ wheels = [
 
 [[package]]
 name = "fast-agent-mcp"
-version = "0.10.83"
-source = { git = "https://github.com/olaservo/fast-agent?rev=0cd388cbc9a6581265bf92d417b78b5ff8109a26#0cd388cbc9a6581265bf92d417b78b5ff8109a26" }
+version = "0.10.85"
+source = { git = "https://github.com/olaservo/fast-agent?rev=ff26b17fb461c318a19c5a136a5f5cfbc828b0d0#ff26b17fb461c318a19c5a136a5f5cfbc828b0d0" }
 dependencies = [
     { name = "a2a-sdk" },
     { name = "agent-client-protocol" },
@@ -719,7 +719,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "fast-agent-mcp", git = "https://github.com/olaservo/fast-agent?rev=0cd388cbc9a6581265bf92d417b78b5ff8109a26" },
+    { name = "fast-agent-mcp", git = "https://github.com/olaservo/fast-agent?rev=ff26b17fb461c318a19c5a136a5f5cfbc828b0d0" },
     { name = "fastmcp-slim", specifier = ">=4.2.7" },
     { name = "huggingface-hub", specifier = ">=1.0" },
     { name = "mypy", marker = "extra == 'dev'" },
