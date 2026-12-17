@@ -1,0 +1,56 @@
+name: Merge fast-agent update
+
+# Merges the update pull request that prepare-fast-agent.yml opened once it has
+# been open for a day with ci passing. Closing the pull request stops it.
+
+on:
+  schedule:
+    - cron: '30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Shared with prepare-fast-agent.yml, so a merge never runs during a check.
+concurrency:
+  group: prepare-fast-agent-update
+  cancel-in-progress: false
+
+jobs:
+  due:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+      statuses: read
+    outputs:
+      number: ${{ steps.due.outputs.number }}
+      sha: ${{ steps.due.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Find the pull request that is due
+        id: due
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/fast-agent-update/due.sh
+
+  merge:
+    needs: due
+    if: needs.due.outputs.number != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # A merge made with github.token would not start ci on main, so the Space
+    # would not deploy.
+    environment: update
+    steps:
+      - name: Merge the pull request
+        env:
+          GH_TOKEN: ${{ secrets.UPDATE_TOKEN }}
+          NUMBER: ${{ needs.due.outputs.number }}
+          SHA: ${{ needs.due.outputs.sha }}
+        run: gh pr merge "$NUMBER" --repo "$GITHUB_REPOSITORY" --squash --match-head-commit "$SHA"

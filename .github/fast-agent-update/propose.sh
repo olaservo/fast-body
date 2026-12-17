@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Publish a tested candidate: push its fast-agent commit to the fork and open a
-# fast-body pull request that pins it. Merging the pull request deploys.
+# fast-body pull request that pins it. Merging the pull request deploys, and
+# merge-fast-agent-update.yml merges it after a day.
 # Runs in a fast-body checkout of the commit the candidate was tested on.
 set -euo pipefail
 
@@ -53,7 +54,7 @@ fi
 run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 body=$(mktemp)
 {
-  echo "fast-agent [$tag](https://github.com/evalstate/fast-agent/releases/tag/$tag) passed the fast-body checks in [this run]($run). This pins [olaservo/fast-agent@${candidate:0:7}](https://github.com/olaservo/fast-agent/commit/$candidate): the release plus a Hugging Face Hub 1.x range that Reachy Mini needs. Merging deploys the Space. Updating a robot stays manual."
+  echo "fast-agent [$tag](https://github.com/evalstate/fast-agent/releases/tag/$tag) passed the fast-body checks in [this run]($run). This pins [olaservo/fast-agent@${candidate:0:7}](https://github.com/olaservo/fast-agent/commit/$candidate): the release plus a Hugging Face Hub 1.x range that Reachy Mini needs. Merging deploys the Space. This merges itself once it has been open for a day with ci passing. Close it to stop that. Updating a robot stays manual."
   echo
   echo "## Release notes"
   echo

@@ -95,7 +95,7 @@ jobs:
           upstream="https://github.com/evalstate/fast-agent/releases/tag/$REVIEW_TAG"
           run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
           if [[ -n "$PR_URL" ]]; then
-            pr="Merge $PR_URL to deploy it."
+            pr="$PR_URL merges and deploys after a day with ci passing. Close it to stop that."
           else
             pr="No pull request was opened. Check the propose job in the run."
           fi
