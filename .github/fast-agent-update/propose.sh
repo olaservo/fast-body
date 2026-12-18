@@ -14,10 +14,32 @@ body_url=${BODY_URL:-https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPO
 
 # The upstream release notes, with mentions and pull request links in code
 # spans so the pull request notifies no one and adds no backlinks upstream.
+# Headings drop a level to sit under the version heading.
 release_notes() {
   gh release view "$1" --repo evalstate/fast-agent --json body --jq .body |
     sed -E -e 's/(^|[^`[:alnum:]])@([[:alnum:]][[:alnum:]-]*)/\1`@\2`/g' \
-      -e 's#https://github\.com/evalstate/fast-agent/(pull|issues)/([0-9]+)#`fast-agent\#\2`#g'
+      -e 's#https://github\.com/evalstate/fast-agent/(pull|issues)/([0-9]+)#`fast-agent\#\2`#g' |
+    awk '/^(```|~~~)/ { fence = !fence } !fence && /^#+ / { $0 = "#" $0 } { print }'
+}
+# Every release after the one the base pins, up to $tag. The fork branch whose
+# head is the pin names the pinned release. Without one, only $tag.
+newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n1)" = "$1" ]; }
+releases() {
+  local pin previous
+  pin=$(git show "$base:pyproject.toml" | sed -n 's|.*olaservo/fast-agent@\([0-9a-f]\{40\}\)".*|\1|p')
+  previous=$(gh api "repos/olaservo/fast-agent/commits/$pin/branches-where-head" --jq '.[].name' |
+    sed -n 's|^compat/fast-body-hub1-||p' | sort -V | tail -n1) || previous=
+  if [ -z "$previous" ]; then
+    echo "$tag"
+    return
+  fi
+  gh release list --repo evalstate/fast-agent --exclude-drafts --exclude-pre-releases --limit 50 \
+    --json tagName --jq '.[].tagName' | sort -V | while read -r release; do
+    [[ "$release" =~ ^v[0-9][0-9.]*$ ]] || continue
+    newer "$release" "$previous" || continue
+    newer "$release" "$tag" && continue
+    echo "$release"
+  done
 }
 field() { sed -n "s/^$1: //p" "$review/revisions.txt"; }
 candidate=$(field "Hub compatibility commit")
@@ -55,10 +77,12 @@ run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 body=$(mktemp)
 {
   echo "fast-agent [$tag](https://github.com/evalstate/fast-agent/releases/tag/$tag) passed the fast-body checks in [this run]($run). This pins [olaservo/fast-agent@${candidate:0:7}](https://github.com/olaservo/fast-agent/commit/$candidate): the release plus a Hugging Face Hub 1.x range that Reachy Mini needs. Merging deploys the Space. This merges itself once it has been open for a day with ci passing. Close it to stop that. Updating a robot stays manual."
-  echo
-  echo "## Release notes"
-  echo
-  release_notes "$tag"
+  for release in $(releases); do
+    echo
+    echo "## $release"
+    echo
+    release_notes "$release"
+  done
 } > "$body"
 url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
   --title "Update fast-agent to $tag" --body-file "$body")
