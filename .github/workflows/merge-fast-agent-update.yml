@@ -29,6 +29,7 @@ jobs:
     outputs:
       number: ${{ steps.due.outputs.number }}
       sha: ${{ steps.due.outputs.sha }}
+      superseded: ${{ steps.due.outputs.superseded }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,4 +54,10 @@ jobs:
           GH_TOKEN: ${{ secrets.UPDATE_TOKEN }}
           NUMBER: ${{ needs.due.outputs.number }}
           SHA: ${{ needs.due.outputs.sha }}
-        run: gh pr merge "$NUMBER" --repo "$GITHUB_REPOSITORY" --squash --match-head-commit "$SHA"
+          SUPERSEDED: ${{ needs.due.outputs.superseded }}
+        run: |
+          gh pr merge "$NUMBER" --repo "$GITHUB_REPOSITORY" --squash --delete-branch --match-head-commit "$SHA"
+          for old in $SUPERSEDED; do
+            [[ "$old" =~ ^[0-9]+$ ]]
+            gh pr close "$old" --repo "$GITHUB_REPOSITORY" --delete-branch --comment "Superseded by #$NUMBER."
+          done

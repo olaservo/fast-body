@@ -2,8 +2,8 @@
 # Name the fast-agent update pull request that is due to merge: opened by the
 # repository owner from an update/fast-agent-<tag> branch here, open for
 # WAIT_HOURS, mergeable, with every check passing. Closing the pull request
-# before then stops the merge. Only the newest open update is considered. An
-# older one is left open and would conflict once the newer one merges.
+# before then stops the merge. Only the newest open update is considered.
+# Older open updates are named as superseded, to be closed once it merges.
 set -euo pipefail
 
 repo=${GITHUB_REPOSITORY:?}
@@ -16,16 +16,18 @@ newest=$(gh pr list --repo "$repo" --state open --base main --author "${repo%%/*
       | select(.isCrossRepository | not)
       | select(.headRefName | test("^update/fast-agent-v[0-9]+(\\.[0-9]+)*$"))]
     | sort_by(.headRefName | ltrimstr("update/fast-agent-v") | split(".") | map(tonumber))
-    | last // empty
+    | select(length > 0)
+    | (.[:-1] | map(.number | tostring) | join(" ")) as $older
+    | last
     | [.number, .headRefOid, .createdAt, .isDraft, .mergeable,
-       (.statusCheckRollup | length > 0 and all(.[]; (.conclusion // .state) == "SUCCESS"))]
+       (.statusCheckRollup | length > 0 and all(.[]; (.conclusion // .state) == "SUCCESS")), $older]
     | @tsv')
 
 if [ -z "$newest" ]; then
   echo "No update pull request is open."
   exit 0
 fi
-IFS=$'\t' read -r number sha created draft mergeable passing <<< "$newest"
+IFS=$'\t' read -r number sha created draft mergeable passing older <<< "$newest"
 
 if [[ "$created" > "$cutoff" ]]; then
   echo "#$number was opened $created. It is due once it is older than $cutoff."
@@ -36,7 +38,8 @@ elif [ "$mergeable" != MERGEABLE ]; then
 elif [ "$passing" != true ]; then
   echo "#$number does not have every check passing."
 else
-  echo "#$number is due at $sha."
+  echo "#$number is due at $sha.${older:+ Superseded: $older.}"
   echo "number=$number" >> "$out"
   echo "sha=$sha" >> "$out"
+  echo "superseded=$older" >> "$out"
 fi
