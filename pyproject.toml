@@ -27,9 +27,9 @@ dependencies = [
   # Pinned exactly: the daemon installs apps with a plain `uv pip install`,
   # which takes the newest release a floor allows and never reads uv.lock.
   # Upgrading is: bump here, `uv lock`, tests, deploy.
-  # Upstream fast-agent 0.10.85 plus the Hub requirement shared with Reachy:
-  # fast-agent pins Hub 2.7.0 and reachy-mini requires Hub <2.
-  "fast-agent-mcp @ git+https://github.com/olaservo/fast-agent@ff26b17fb461c318a19c5a136a5f5cfbc828b0d0",
+  # Upstream fast-agent 0.11.0 plus the Hub requirement shared with Reachy:
+  # fast-agent pins Hub 2.8.0 and reachy-mini requires Hub <2.
+  "fast-agent-mcp @ git+https://github.com/olaservo/fast-agent@c1cf25cf4ea7119f34718fa761afa9f2701e555c",
   "fastmcp-slim>=4.2.7",  # embodiment tools use fastmcp.utilities.types.Image
   "prompt_toolkit",  # interactive dev console input layer (also a fast-agent dep)
   "openai==3.67.0",  # realtime transcription; keep in step with fast-agent
