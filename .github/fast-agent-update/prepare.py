@@ -85,7 +85,7 @@ def main():
     (pin,) = re.findall(pin_pattern, body)
     AGENT.mkdir()
     git("init", "-q")
-    git("fetch", "--quiet", "--depth=2", FORK, pin)
+    git("fetch", "--quiet", "--depth=2", FORK, pin, "refs/heads/main:refs/remotes/fork/main")
     tag, upstream = latest_release()
     current_base = git("rev-parse", pin + "^")
     # The pin may sit on an upstream commit past the release, so ask upstream.
@@ -100,8 +100,7 @@ def main():
     git("checkout", "-q", "-b", "fast-body-candidate", upstream)
     # The update token can publish package code, but cannot write Actions
     # workflows. Keep the fork's existing workflows on compatibility branches.
-    git("fetch", "--quiet", "--depth=1", FORK, "refs/heads/main")
-    git("restore", "--source=FETCH_HEAD", "--staged", "--worktree", "--", ".github/workflows")
+    git("restore", "--source=refs/remotes/fork/main", "--staged", "--worktree", "--", ".github/workflows")
     agent_manifest = AGENT / "pyproject.toml"
     agent = agent_manifest.read_text(encoding="utf-8")
     project = tomllib.loads(agent)["project"]
