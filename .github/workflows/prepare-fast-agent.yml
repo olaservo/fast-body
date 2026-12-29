@@ -92,7 +92,7 @@ jobs:
             echo "Subscribers have already been notified for $REVIEW_SHA."
             exit 0
           fi
-          upstream="https://github.com/evalstate/fast-agent/releases/tag/$REVIEW_TAG"
+          upstream="https://pypi.org/project/fast-agent-mcp/${REVIEW_TAG#v}/"
           run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
           if [[ -n "$PR_URL" ]]; then
             pr="$PR_URL merges and deploys after a day with ci passing. Close it to stop that."

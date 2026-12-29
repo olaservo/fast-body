@@ -16,7 +16,14 @@ body_url=${BODY_URL:-https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPO
 # spans so the pull request notifies no one and adds no backlinks upstream.
 # Headings drop a level to sit under the version heading.
 release_notes() {
-  gh release view "$1" --repo evalstate/fast-agent --json body --jq .body |
+  local notes
+  notes=$(gh release view "$1" --repo evalstate/fast-agent --json body,isDraft,isPrerelease \
+    --jq 'select(.isDraft == false and .isPrerelease == false) | .body') || notes=
+  if [ -z "$notes" ]; then
+    echo "[PyPI](https://pypi.org/project/fast-agent-mcp/${1#v}/) · [Source](https://github.com/evalstate/fast-agent/tree/$1)"
+    return
+  fi
+  echo "$notes" |
     sed -E -e 's/(^|[^`[:alnum:]])@([[:alnum:]][[:alnum:]-]*)/\1`@\2`/g' \
       -e 's#https://github\.com/evalstate/fast-agent/(pull|issues)/([0-9]+)#`fast-agent\#\2`#g' |
     awk '/^(```|~~~)/ { fence = !fence } !fence && /^#+ / { $0 = "#" $0 } { print }'
@@ -33,8 +40,12 @@ releases() {
     echo "$tag"
     return
   fi
-  gh release list --repo evalstate/fast-agent --exclude-drafts --exclude-pre-releases --limit 50 \
-    --json tagName --jq '.[].tagName' | sort -V | while read -r release; do
+  # Include the selected PyPI version even without a GitHub Release.
+  {
+    gh release list --repo evalstate/fast-agent --exclude-drafts --exclude-pre-releases --limit 50 \
+      --json tagName --jq '.[].tagName' || true
+    echo "$tag"
+  } | sort -Vu | while read -r release; do
     [[ "$release" =~ ^v[0-9][0-9.]*$ ]] || continue
     newer "$release" "$previous" || continue
     newer "$release" "$tag" && continue
@@ -76,7 +87,7 @@ fi
 run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 body=$(mktemp)
 {
-  echo "fast-agent [$tag](https://github.com/evalstate/fast-agent/releases/tag/$tag) passed the fast-body checks in [this run]($run). This pins [olaservo/fast-agent@${candidate:0:7}](https://github.com/olaservo/fast-agent/commit/$candidate): the release plus a Hugging Face Hub 1.x range that Reachy Mini needs. Merging deploys the Space. This merges itself once it has been open for a day with ci passing. Close it to stop that. Updating a robot stays manual."
+  echo "fast-agent [$tag](https://pypi.org/project/fast-agent-mcp/${tag#v}/) passed the fast-body checks in [this run]($run). This pins [olaservo/fast-agent@${candidate:0:7}](https://github.com/olaservo/fast-agent/commit/$candidate): the release plus a Hugging Face Hub 1.x range that Reachy Mini needs. Merging deploys the Space. This merges itself once it has been open for a day with ci passing. Close it to stop that. Updating a robot stays manual."
   for release in $(releases); do
     echo
     echo "## $release"

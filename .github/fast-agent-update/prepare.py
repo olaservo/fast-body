@@ -41,12 +41,33 @@ def github(path):
         return json.load(response)
 
 
+def select_release(releases, refs):
+    """Match the numeric stable versions supported by propose.sh and due.sh."""
+    versions = sorted(
+        (
+            version
+            for version, files in releases.items()
+            if re.fullmatch(r"[0-9]+(?:\.[0-9]+)+", version) and any(not file["yanked"] for file in files)
+        ),
+        key=lambda version: tuple(map(int, version.split("."))),
+        reverse=True,
+    )
+    for version in versions:
+        tag = f"v{version}"
+        ref = f"refs/tags/{tag}"
+        if ref in refs:
+            # Annotated tags list the underlying commit under the peeled name.
+            return tag, refs.get(ref + "^{}", refs[ref])
+        print(f"::warning::Skipping fast-agent-mcp {version} because upstream has no {tag} tag.")
+    raise ValueError("No stable, non-yanked fast-agent-mcp release has a matching upstream tag")
+
+
 def latest_release():
-    """The latest release's tag and the commit it points at."""
-    tag = github("/releases/latest")["tag_name"]
-    refs = dict(line.split("\t")[::-1] for line in git("ls-remote", UPSTREAM, f"refs/tags/{tag}*").splitlines())
-    # An annotated tag lists the commit under the peeled ^{} name.
-    return tag, refs.get(f"refs/tags/{tag}^{{}}") or refs[f"refs/tags/{tag}"]
+    with urllib.request.urlopen("https://pypi.org/pypi/fast-agent-mcp/json", timeout=30) as response:
+        releases = json.load(response)["releases"]
+    tags = git("ls-remote", "--tags", UPSTREAM, "refs/tags/v*")
+    refs = {ref: sha for sha, ref in (line.split("\t") for line in tags.splitlines())}
+    return select_release(releases, refs)
 
 
 def exact_pin(dependencies, package):
@@ -69,7 +90,7 @@ def main():
     current_base = git("rev-parse", pin + "^")
     # The pin may sit on an upstream commit past the release, so ask upstream.
     current = github(f"/compare/{upstream}...{current_base}")["status"] in {"identical", "ahead"}
-    record("GITHUB_STEP_SUMMARY", f"Fast-body pin: {pin}. Latest fast-agent release: {tag} ({upstream}).")
+    record("GITHUB_STEP_SUMMARY", f"Fast-body pin: {pin}. Latest tagged stable PyPI release: {tag} ({upstream}).")
     if current and os.environ["GITHUB_EVENT_NAME"] == "schedule":
         record("GITHUB_STEP_SUMMARY", f"The pin already includes {tag}.")
         record("GITHUB_OUTPUT", "test=false")
@@ -80,6 +101,8 @@ def main():
     agent_manifest = AGENT / "pyproject.toml"
     agent = agent_manifest.read_text(encoding="utf-8")
     project = tomllib.loads(agent)["project"]
+    if project["version"] != tag[1:]:
+        raise ValueError(f"Upstream {tag} declares version {project['version']}")
     hub = exact_pin(project["dependencies"], "huggingface_hub")
     if not hub.startswith("2."):
         raise ValueError(f"Review whether Reachy still needs a Hub compatibility patch for {hub}")
