@@ -60,7 +60,7 @@ jobs:
       - name: Record the review step
         if: steps.candidate.outputs.test == 'true'
         run: |
-          echo 'Checks passed. Review the bundle, fast-body patch and ARM64 resolution in the run artifact. Publishing the dependency, app or Space, and installing on Reachy, each remain manual.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Checks passed. Review the bundle, fast-body patch and ARM64 resolution in the run artifact. On main a new candidate goes to a pull request for a day of review. Installing on Reachy stays manual.' >> "$GITHUB_STEP_SUMMARY"
 
   notify:
     name: Notify review subscribers
@@ -86,8 +86,9 @@ jobs:
           [[ "$REVIEW_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$REVIEW_ISSUE" =~ ^[0-9]+$ ]]
           endpoint="repos/$GITHUB_REPOSITORY/issues/$REVIEW_ISSUE/comments"
-          marker="<!-- fast-body-review:$REVIEW_SHA -->"
+          marker="<!-- fast-body-review:$REVIEW_SHA:${PR_URL:-pending} -->"
           comments=$(gh api --paginate "$endpoint?per_page=100" --jq '.[] | select(.user.login == "github-actions[bot]") | .body')
+          # A failed proposal may already have a notice without the PR link.
           if [[ "$comments" == *"$marker"* ]]; then
             echo "Subscribers have already been notified for $REVIEW_SHA."
             exit 0

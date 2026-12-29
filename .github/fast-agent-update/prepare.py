@@ -98,6 +98,10 @@ def main():
 
     git("fetch", "--quiet", "--depth=1", UPSTREAM, upstream)
     git("checkout", "-q", "-b", "fast-body-candidate", upstream)
+    # The update token can publish package code, but cannot write Actions
+    # workflows. Keep the fork's existing workflows on compatibility branches.
+    git("fetch", "--quiet", "--depth=1", FORK, "refs/heads/main")
+    git("restore", "--source=FETCH_HEAD", "--staged", "--worktree", "--", ".github/workflows")
     agent_manifest = AGENT / "pyproject.toml"
     agent = agent_manifest.read_text(encoding="utf-8")
     project = tomllib.loads(agent)["project"]

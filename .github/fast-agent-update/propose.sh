@@ -87,7 +87,7 @@ fi
 run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 body=$(mktemp)
 {
-  echo "fast-agent [$tag](https://pypi.org/project/fast-agent-mcp/${tag#v}/) passed the fast-body checks in [this run]($run). This pins [olaservo/fast-agent@${candidate:0:7}](https://github.com/olaservo/fast-agent/commit/$candidate): the release plus a Hugging Face Hub 1.x range that Reachy Mini needs. Merging deploys the Space. This merges itself once it has been open for a day with ci passing. Close it to stop that. Updating a robot stays manual."
+  echo "fast-agent [$tag](https://pypi.org/project/fast-agent-mcp/${tag#v}/) passed the fast-body checks in [this run]($run). This pins [olaservo/fast-agent@${candidate:0:7}](https://github.com/olaservo/fast-agent/commit/$candidate): the release with the fork's existing workflows and a Hugging Face Hub 1.x range that Reachy Mini needs. Merging deploys the Space. This merges itself once it has been open for a day with ci passing. Close it to stop that. Updating a robot stays manual."
   for release in $(releases); do
     echo
     echo "## $release"
